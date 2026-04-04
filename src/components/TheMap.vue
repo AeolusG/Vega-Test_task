@@ -8,6 +8,10 @@ import LineString from 'ol/geom/LineString'
 import VectorLayer from 'ol/layer/Vector'
 import VectorSource from 'ol/source/Vector'
 import { Stroke, Style } from 'ol/style'
+import Point from 'ol/geom/Point'
+import Fill from 'ol/style/Fill'
+import Icon from 'ol/style/Icon'
+import CircleStyle from 'ol/style/Circle'
 
 import 'ol/ol.css'
 
@@ -22,12 +26,71 @@ import { Speed } from '@/enums/flight'
 const mapContainer = useTemplateRef('mapContainer')
 const coordinateStore = useCoordinateStore()
 const { coordinates } = storeToRefs(coordinateStore)
-
+const iconUrl = new URL('../assets/plane.png', import.meta.url).href
 const speedOptions = Object.values(Speed)
 
 const newMap = ref()
 
-// вынести в стор
+const lineFeature = null
+// let markerFeature = null
+let animationFrameId = null
+let animationStartTime = 0
+const duration = 5000
+
+const isAnimating = ref(false)
+const fraction = ref(0)
+
+// function updateMarkerPosition(fractionValue) {
+//   if (!lineFeature || !markerFeature.value) return
+//   const geometry = lineFeature.getGeometry()
+//   const coord = geometry.getCoordinateAt(fractionValue)
+//   markerFeature.value.getGeometry().setCoordinates(coord)
+// }
+
+function animate(currentTime) {
+  if (!isAnimating.value) return
+
+  const elapsed = currentTime - animationStartTime
+  const newFraction = Math.min(1, elapsed / duration)
+
+  if (newFraction >= 1) {
+    fraction.value = 1
+    updateMarkerPosition(1)
+    stopAnimation()
+    return
+  }
+
+  fraction.value = newFraction
+  updateMarkerPosition(newFraction)
+
+  animationFrameId = requestAnimationFrame(animate)
+}
+
+function startAnimation() {
+  console.log('START')
+
+  if (isAnimating.value) return
+  if (fraction.value >= 1) {
+    resetAnimation()
+  }
+  isAnimating.value = true
+  animationStartTime = performance.now() - fraction.value * duration
+  animationFrameId = requestAnimationFrame(animate)
+}
+
+function stopAnimation() {
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId)
+    animationFrameId = null
+  }
+  isAnimating.value = false
+}
+
+function resetAnimation() {
+  stopAnimation()
+  fraction.value = 0
+  updateMarkerPosition(0)
+}
 
 async function init() {
   await coordinateStore.getCoordinates()
@@ -36,6 +99,43 @@ async function init() {
     geometry: new LineString(coordinates.value),
   })
 
+  const pointFeatures = coordinates.value.map((coord) => {
+    return new Feature({
+      geometry: new Point(coord),
+    })
+  })
+
+  const pointStyle = new Style({
+    image: new CircleStyle({
+      radius: 6,
+      fill: new Fill({ color: '#2196f3' }),
+      stroke: new Stroke({ color: '#ffffff', width: 2 }),
+    }),
+  })
+  console.log('AKSLAKSLAKSLAKSLAKSLAKSLAKSLAKSLAKSL', coordinates.value)
+
+  const markerFeature = new Feature({
+    geometry: new Point(coordinates.value[0]),
+  })
+  const dx = coordinates.value[1][0] - coordinates.value[0][0]
+  const dy = coordinates.value[0][1] - coordinates.value[1][1]
+  const rotation = Math.atan2(dx, -dy)
+  markerFeature.setStyle(
+    new Style({
+      image: new Icon({
+        src: iconUrl,
+        anchor: [0.4, 0.6],
+        scale: 0.6,
+        rotation: rotation,
+        anchorXUnits: 'fraction',
+        anchorYUnits: 'fraction',
+      }),
+    }),
+  )
+
+  pointFeatures.forEach((point) => point.setStyle(pointStyle))
+
+  pointFeatures.forEach((point) => point.setStyle(pointStyle))
   const strokeStyle = new Style({
     stroke: new Stroke({
       color: '#2196f3',
@@ -45,7 +145,7 @@ async function init() {
   lineFeature.setStyle(strokeStyle)
 
   const vectorSource = new VectorSource({
-    features: [lineFeature],
+    features: [lineFeature, markerFeature, ...pointFeatures],
   })
 
   const vectorLayer = new VectorLayer({
@@ -83,19 +183,7 @@ onMounted(() => {
         {{ speed }}
       </option>
     </select>
-    <button class="btns">
-      <svg
-        width="20px"
-        height="20px"
-        viewBox="0 0 48 48"
-        version="1"
-        xmlns="http://www.w3.org/2000/svg"
-        enable-background="new 0 0 48 48"
-      >
-        <polygon fill="#ffffff" points="40.6,12.1 17,35.7 7.4,26.1 4.6,29 17,41.3 43.4,14.9" />
-      </svg>
-    </button>
-    <button class="btns">
+    <button @click="stopAnimation" class="btns">
       <svg
         width="20px"
         height="20px"
@@ -111,8 +199,22 @@ onMounted(() => {
         />
       </svg>
     </button>
+    <button class="btns" @click="startAnimation">
+      <svg
+        width="20px"
+        height="20px"
+        viewBox="0 0 48 48"
+        version="1"
+        xmlns="http://www.w3.org/2000/svg"
+        enable-background="new 0 0 48 48"
+      >
+        <polygon fill="#ffffff" points="40.6,12.1 17,35.7 7.4,26.1 4.6,29 17,41.3 43.4,14.9" />
+      </svg>
+    </button>
+    <button>
+      <img src="../assets/plane.png" alt="Reset" width="20px" height="20px" />
+    </button>
   </div>
-  {{ coordinates }}
   <div ref="mapContainer" class="map-container"></div>
 </template>
 
