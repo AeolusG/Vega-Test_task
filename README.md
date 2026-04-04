@@ -1,27 +1,73 @@
 # vega-test-task
 
-This template should help get you started developing with Vue 3 in Vite.
+# Тестовое задание: Симулятор полёта
 
-## Recommended IDE Setup
+## Цель
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+Разработать мини-приложение, которое визуализирует маршрут на карте и симулирует движение самолёта.
 
-## Recommended Browser Setup
+---
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+## Требования
 
-## Type Support for `.vue` Imports in TS
+### 1. API
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+Использовать `Api.js` для получения координат маршрута.
 
-## Customize configuration
+---
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+### 2. Карта
+
+- Использовать **OpenLayers**.
+- Отобразить маршрут как линию (**LineString**) на карте.
+- Маркер самолёта (`plane.png`) должен двигаться по маршруту.
+
+---
+
+### 3. Симулятор движения
+
+- Логику движения оформить в отдельный класс `FlightSimulator`.
+- Класс должен быть **независим от фреймворка** и предоставлять:
+  - `start()` — запуск движения.
+  - Подписку на обновление позиции самолёта через **колбэк** или **EventEmitter**.
+- Движение самолёта должно происходить от точки к точке маршрута.
+- Скорость движения — **300 км/ч**, либо настраиваемая (по желанию).
+
+---
+
+### 4. Фреймворк
+
+- Использовать **React** или **Vue** для визуализации.
+- Компоненты должны получать данные от `FlightSimulator` через **колбэки** или **подписку на события**.
+- Добавить кнопку **"Загрузить маршрут"**, которая вызывает API и отображает маршрут на карте.
+
+---
+
+### 5. UI
+
+- Кнопка для загрузки маршрута.
+- Кнопка запуска полёта.
+- Отображение текущей позиции самолёта (координаты).
+
+---
+
+## Дополнительно (опционально)
+
+- Возможность изменять скорость самолёта из интерфейса.
+- Кнопки `Pause`, `Reset`.
+- Использование **TypeScript** приветствуется.
+
+---
+
+## Вспомогательные библиотеки
+
+Разрешается использовать любые вспомогательные библиотеки, которые могут упростить разработку. Использование вспомогательных библиотек не обязательно, но приветствуется, если это делает решение чище и понятнее.
+
+- **Библиотеки для работы с событиями** (например, `mitt`, `events`).
+- **Библиотеки для гео-вычислений** (например, `turf.js` для расчёта расстояний и углов).
+- **Утилитарные библиотеки** (например, `lodash` ).
+
+⚠️ **Визуальное оформление не является критически важным** — главное, чтобы корректно работал функционал.
 
 ## Project Setup
 
