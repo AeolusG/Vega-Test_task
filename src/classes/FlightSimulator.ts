@@ -4,7 +4,7 @@ type PositionUpdateCallback = (position: [number, number]) => void
 type AngleChangeCallback = (bearing: number) => void
 
 export type FlightSimulatorOptions = {
-  speedKmh?: number
+  speedKmh: number
 }
 
 export class FlightSimulator {
@@ -18,10 +18,10 @@ export class FlightSimulator {
   private onAngleChange: AngleChangeCallback | null
   private animationFrameId: number | null
 
-  constructor(route: [number, number][], options: FlightSimulatorOptions = {}) {
+  constructor(route: [number, number][], options: FlightSimulatorOptions = { speedKmh: 300 }) {
     this.route = route
     this.routeLine = lineString(this.route)
-    this.speedKmh = options.speedKmh ?? 300
+    this.speedKmh = options.speedKmh
     this.totalKilometers = length(this.routeLine, { units: 'kilometers' })
 
     this.traveledKilometers = 0
@@ -30,13 +30,26 @@ export class FlightSimulator {
     this.onPositionUpdate = null
     this.onAngleChange = null
   }
-    private animation(timestamp: number): void {
-    const deltaMs = Math.max(0, timestamp - (this.lastTimestamp || timestamp))
-    const deltaSeconds = deltaMs / 1000
-    const distanceKm = (this.speedKmh / 3600) * deltaSeconds
 
-    this.lastTimestamp = timestamp
-    this.traveledKilometers = Math.min(this.totalKilometers, this.traveledKilometers + distanceKm)
+  private animation(animationStartTimeStamp: number): void {
+    if (this.lastTimestamp === null) {
+      this.lastTimestamp = animationStartTimeStamp
+      this.animationFrameId = requestAnimationFrame(this.animation.bind(this))
+      return
+    }
+
+    const timeDeltaBetweenFramesInMs = Math.max(
+      0,
+      animationStartTimeStamp - (this.lastTimestamp ?? animationStartTimeStamp),
+    )
+    const timeDeltaBetweenFramesInSeconds = timeDeltaBetweenFramesInMs / 1000
+    const distancePerFrame = (this.speedKmh / 3600) * timeDeltaBetweenFramesInSeconds
+
+    this.lastTimestamp = animationStartTimeStamp
+    this.traveledKilometers = Math.min(
+      this.totalKilometers,
+      this.traveledKilometers + distancePerFrame,
+    )
 
     const pointFeature = along(this.routeLine, this.traveledKilometers, { units: 'kilometers' })
     const coordinates = pointFeature.geometry?.coordinates as [number, number]
@@ -52,7 +65,6 @@ export class FlightSimulator {
     this.animationFrameId = requestAnimationFrame(this.animation.bind(this))
 
     this.trackСallbacks(coordinates, markerDirection)
-
   }
 
   subscribeOnAnimation(callback: PositionUpdateCallback): void {
@@ -72,6 +84,10 @@ export class FlightSimulator {
     }
   }
 
+  speedChange(speed: number): void {
+    this.speedKmh = speed
+  }
+
   start(): void {
     if (this.animationFrameId !== null) {
       return
@@ -81,11 +97,21 @@ export class FlightSimulator {
     this.animationFrameId = requestAnimationFrame(this.animation.bind(this))
   }
 
-  stop(): void {    
+  stop(): void {
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId)
       this.animationFrameId = null
     }
+    this.lastTimestamp = null
+  }
+
+  destroy() {
+    this.stop()
+    this.onPositionUpdate = null
+    this.onAngleChange = null
+
+    this.traveledKilometers = 0
+    this.animationFrameId = null
     this.lastTimestamp = null
   }
 
@@ -94,7 +120,7 @@ export class FlightSimulator {
   }
 
   getMarkerDirection(): number {
-     const point1 = along(this.routeLine, Math.max(0, this.traveledKilometers - 0.01), {
+    const point1 = along(this.routeLine, Math.max(0, this.traveledKilometers - 0.01), {
       units: 'kilometers',
     })
 
@@ -102,7 +128,7 @@ export class FlightSimulator {
       this.routeLine,
       Math.min(this.totalKilometers, this.traveledKilometers + 0.01),
       {
-        units: 'kilometers', 
+        units: 'kilometers',
       },
     )
 
@@ -112,5 +138,4 @@ export class FlightSimulator {
     const getMarkerDirection = bearing(from, to)
     return getMarkerDirection
   }
-
 }
