@@ -15,6 +15,7 @@
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {
+    "@turf/turf": "^7.3.4",
     "normalize.css": "^8.0.1",
     "ol": "^10.8.0",
     "pinia": "^3.0.4",

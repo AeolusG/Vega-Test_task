@@ -12,6 +12,7 @@ import Point from 'ol/geom/Point'
 import Fill from 'ol/style/Fill'
 import Icon from 'ol/style/Icon'
 import CircleStyle from 'ol/style/Circle'
+import type { Coordinate } from 'ol/coordinate'
 
 import 'ol/ol.css'
 
@@ -19,91 +20,49 @@ import { fromLonLat } from 'ol/proj.js'
 
 import { onMounted, ref, useTemplateRef } from 'vue'
 
-import { useCoordinateStore } from '@/stores/coordinate'
+import { useCoordinatesStore } from '@/stores/coordinates'
 import { storeToRefs } from 'pinia'
 import { Speed } from '@/enums/flight'
+import { FlightSimulator } from '@/classes/FlightSimulator'
 
 const mapContainer = useTemplateRef('mapContainer')
-const coordinateStore = useCoordinateStore()
-const { coordinates } = storeToRefs(coordinateStore)
+const coordinatesStore = useCoordinatesStore()
+const { routeInMeters, routeInDegrees } = storeToRefs(coordinatesStore)
+
 const iconUrl = new URL('../assets/plane.png', import.meta.url).href
 const speedOptions = Object.values(Speed)
 
-const newMap = ref()
+const newMap = ref<Map | null>(null)
+const flightSimulator = ref<FlightSimulator | null>(null)
 
-const lineFeature = null
-// let markerFeature = null
-let animationFrameId = null
-let animationStartTime = 0
-const duration = 5000
-
-const isAnimating = ref(false)
-const fraction = ref(0)
-
-// function updateMarkerPosition(fractionValue) {
-//   if (!lineFeature || !markerFeature.value) return
-//   const geometry = lineFeature.getGeometry()
-//   const coord = geometry.getCoordinateAt(fractionValue)
-//   markerFeature.value.getGeometry().setCoordinates(coord)
-// }
-
-function animate(currentTime) {
-  if (!isAnimating.value) return
-
-  const elapsed = currentTime - animationStartTime
-  const newFraction = Math.min(1, elapsed / duration)
-
-  if (newFraction >= 1) {
-    fraction.value = 1
-    updateMarkerPosition(1)
-    stopAnimation()
-    return
-  }
-
-  fraction.value = newFraction
-  updateMarkerPosition(newFraction)
-
-  animationFrameId = requestAnimationFrame(animate)
+const planeConfig = {
+  opacity: 0
 }
 
-function startAnimation() {
-  console.log('START')
-
-  if (isAnimating.value) return
-  if (fraction.value >= 1) {
-    resetAnimation()
-  }
-  isAnimating.value = true
-  animationStartTime = performance.now() - fraction.value * duration
-  animationFrameId = requestAnimationFrame(animate)
-}
-
-function stopAnimation() {
-  if (animationFrameId) {
-    cancelAnimationFrame(animationFrameId)
-    animationFrameId = null
-  }
-  isAnimating.value = false
-}
-
-function resetAnimation() {
-  stopAnimation()
-  fraction.value = 0
-  updateMarkerPosition(0)
-}
-
-async function init() {
-  await coordinateStore.getCoordinates()
-
-  const lineFeature = new Feature({
-    geometry: new LineString(coordinates.value),
+function setPlaneMarkerStyle(rotation: number = 0) {
+  return new Style({
+    image: new Icon({
+      src: iconUrl,
+      anchor: [0.4, 0.6],
+      scale: 0.6,
+      rotation: rotation,
+      anchorXUnits: 'fraction',
+      anchorYUnits: 'fraction',
+      opacity: planeConfig.opacity
+    }),
   })
+}
 
-  const pointFeatures = coordinates.value.map((coord) => {
-    return new Feature({
-      geometry: new Point(coord),
-    })
-  })
+
+async function initializeMap() {
+  await coordinatesStore.getCoordinates()
+
+  const initialCoordinate = routeInMeters.value[0] as Coordinate
+
+
+  const pointFeatures = routeInMeters.value.map(
+    (coord) => new Feature({ geometry: new Point(coord) }),
+  )
 
   const pointStyle = new Style({
     image: new CircleStyle({
@@ -112,45 +71,34 @@ async function init() {
       stroke: new Stroke({ color: '#ffffff', width: 2 }),
     }),
   })
-  console.log('AKSLAKSLAKSLAKSLAKSLAKSLAKSLAKSLAKSL', coordinates.value)
-
-  const markerFeature = new Feature({
-    geometry: new Point(coordinates.value[0]),
+  const mainLine = new Feature({
+    geometry: new LineString(routeInMeters.value),
   })
-  const dx = coordinates.value[1][0] - coordinates.value[0][0]
-  const dy = coordinates.value[0][1] - coordinates.value[1][1]
-  const rotation = Math.atan2(dx, -dy)
-  markerFeature.setStyle(
-    new Style({
-      image: new Icon({
-        src: iconUrl,
-        anchor: [0.4, 0.6],
-        scale: 0.6,
-        rotation: rotation,
-        anchorXUnits: 'fraction',
-        anchorYUnits: 'fraction',
+  
+    mainLine.setStyle(new Style({
+      stroke: new Stroke({
+        color: '#2196f3',
+        lineDash: [10, 10],
+        width: 3
       }),
-    }),
-  )
-
-  pointFeatures.forEach((point) => point.setStyle(pointStyle))
-
-  pointFeatures.forEach((point) => point.setStyle(pointStyle))
-  const strokeStyle = new Style({
-    stroke: new Stroke({
-      color: '#2196f3',
-      width: 4,
-    }),
+    })) 
+    
+  const planeMarker = new Feature({
+    geometry: new Point(initialCoordinate),
   })
-  lineFeature.setStyle(strokeStyle)
+
+  planeMarker.setStyle(setPlaneMarkerStyle())
+
+  pointFeatures.forEach((point) => point.setStyle(pointStyle))
 
   const vectorSource = new VectorSource({
-    features: [lineFeature, markerFeature, ...pointFeatures],
+    features: [mainLine, planeMarker, ...pointFeatures],
   })
 
   const vectorLayer = new VectorLayer({
     source: vectorSource,
   })
+
   if (mapContainer.value) {
     newMap.value = new Map({
       target: mapContainer.value,
@@ -167,16 +115,53 @@ async function init() {
       }),
     })
   }
+
+  const simulator = new FlightSimulator(
+    routeInDegrees.value.map((coord) => [coord[0], coord[1]] as [number, number]),
+    { speedKmh: 15000 },
+  )
+
+  simulator.subscribeOnAnimation((position: Coordinate) => {
+    const projected = fromLonLat(position)
+    const geometry = planeMarker.getGeometry()
+
+    if (geometry instanceof Point) {
+      geometry.setCoordinates(projected)
+    }
+  })
+
+    simulator.subscribeOnAngleChange((planeDirection: number) => {
+      const angle = planeDirection - 90
+
+      const correctedAngle = ((angle % 360) + 360) % 360
+
+      const rotation = (correctedAngle * Math.PI) / 180
+
+      planeMarker.setStyle(setPlaneMarkerStyle(rotation))
+    })
+
+  flightSimulator.value = simulator
+}
+
+function startAnimation() {
+
+  planeConfig.opacity = 1
+
+  flightSimulator.value?.start()
+}
+
+function stopAnimation() {
+  flightSimulator.value?.stop()
 }
 
 onMounted(() => {
-  init()
+  initializeMap()
 })
 </script>
 
 <template>
   <div class="speed-info">
-    <div @click="coordinateStore.getCoordinates" class="btns">Скорость</div>
+    <div class="btns">Скорость</div>
     <input type="text" class="speed-input" />
     <select class="speed-select">
       <option class="option" v-for="speed in speedOptions" :key="speed" :value="speed">
@@ -210,9 +195,6 @@ onMounted(() => {
       >
         <polygon fill="#ffffff" points="40.6,12.1 17,35.7 7.4,26.1 4.6,29 17,41.3 43.4,14.9" />
       </svg>
-    </button>
-    <button>
-      <img src="../assets/plane.png" alt="Reset" width="20px" height="20px" />
     </button>
   </div>
   <div ref="mapContainer" class="map-container"></div>
